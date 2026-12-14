@@ -30,7 +30,7 @@ dependencies = [
     "olefile>=0.46",  # macros des documents Office 97-2003 joints aux emails (étape 2.13)
     "pyyaml>=6.0.4",  # gabarits des raisons lisibles, lus avec safe_load (étape 3.2)
     # API HTTP (module 4)
-    "fastapi>=0.165.1",
+    "fastapi>=0.167.0",
     "uvicorn[standard]>=0.55.0",
     "python-multipart>=0.0.34",  # téléversement des .eml ; < 0.0.18 : CVE-2024-53981
     "limits>=4.0",  # limites de débit, stockage asynchrone (étape 4.4)
@@ -42,7 +42,7 @@ dependencies = [
 dev = [
     "pytest",
     "pytest-cov",
-    "ruff==0.17.6",  # même version que .pre-commit-config.yaml
+    "ruff==0.17.7",  # même version que .pre-commit-config.yaml
     "pre-commit",
     "hypothesis",
     "respx",  # réponses HTTP simulées pour les enrichisseurs (module 2)
