@@ -50,7 +50,7 @@ Exploitation au quotidien (supervision, sauvegardes, alertes) : [operations.md](
 | visiteur qui forge le secret ou son IP | Vercel **remplace** `X-PhishGuard-Origin-Auth` (`op: set`) et `X-Real-IP` | `scripts/edge_smoke.sh` |
 | une limite de débit commune à tous (IP de Caddy) | `X-Real-IP` devient `X-Forwarded-For`, cru de Caddy seul (`/32`) | test : 31ᵉ requête de A → 429, B → 200 |
 | fuite du secret dans un journal | aucun journal d'accès Caddy, en-tête retiré avant l'API | `tests/test_deployment.py` |
-| clé SSH de la CI volée | `command="phishguard-deploy",restrict` : ni shell, ni tunnel ; images de `ghcr.io/arixstoo/phishguard-api` seulement, par empreinte | `tests/test_deployment.py` (10 commandes refusées) |
+| clé SSH de la CI volée | `command="phishguard-deploy",restrict` : ni shell, ni tunnel ; images de `ghcr.io/arixstoo/phishguard-api` seulement, par empreinte ; `compose.prod.yml` et `Caddyfile` lus **dans l'image** (`/app/deploy`), jamais envoyés par le client (`deploy` est dans le groupe docker : un compose reçu donnerait root) | `tests/test_deployment.py` (commandes refusées, compose piégé ignoré) |
 | image remplacée sur le registre | déploiement par empreinte `sha256`, attestation de provenance SLSA | `deploy.yml` |
 | injection dans le workflow | aucune expression `${{ }}` dans un script, entrées validées | `tests/test_deployment.py` |
 | serveur compromis → sauvegardes lues | chiffrement asymétrique `age` : le serveur n'a que la clé publique | [operations.md](operations.md) |
@@ -241,9 +241,12 @@ Le workflow refuse une étiquette qui ne correspond pas à `pyproject.toml`
 Une commande, depuis n'importe où :
 
 ```bash
-gh workflow run deploy.yml -f action=rollback                    # version précédente
-gh workflow run deploy.yml -f action=rollback -f version=v0.6.0  # version donnée
+gh workflow run deploy.yml --ref v0.6.0 -f action=rollback                    # version précédente
+gh workflow run deploy.yml --ref v0.6.0 -f action=rollback -f version=v0.6.0  # version donnée
 ```
+
+`--ref` doit nommer un tag `v*` : l'environnement `production` n'accepte que les tags,
+et sans `--ref` le workflow partirait de `master`, refusé.
 
 ou sur le serveur : `sudo -u deploy phishguard-deploy rollback`. Les cinq dernières versions
 restent installées (`phishguard-deploy status`). Un retour arrière ne touche ni la base ni
