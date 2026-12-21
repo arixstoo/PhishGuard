@@ -180,6 +180,11 @@ describe("retour arrière", () => {
     expect(isNewerRelease("v2", null)).toBe(false); // illisible : jamais plus récente
     expect(parseRelease("2026.13.01")).toBeNull();
     expect(parseRelease("2026.12.01-rc")).toBeNull();
+    // Dates impossibles : jour absent du mois, année bissextile comprise.
+    expect(parseRelease("2026.02.31")).toBeNull();
+    expect(parseRelease("2026.04.31")).toBeNull();
+    expect(parseRelease("2027.02.29")).toBeNull();
+    expect(parseRelease("2028.02.29")).toEqual([2028, 2, 29, 0]);
   });
 
   it("une publication au format non daté est refusée", async () => {
