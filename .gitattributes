@@ -8,3 +8,6 @@ extension/test/fixtures/python-parity.json linguist-generated=true
 
 # Publication signée de test (étape 6.8) : octets exacts, jamais de conversion de fins de ligne.
 extension/test/fixtures/signed-release/* -text
+
+# Fiches du store (étape 6.9) : store.mjs refuse les fins de ligne Windows.
+extension/store/*.txt text eol=lf
