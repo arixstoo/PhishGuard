@@ -182,6 +182,14 @@ def test_caddy_has_no_access_log_nor_admin(caddyfile):
     assert "header_up X-Forwarded-For {http.request.header.X-Real-IP}" in caddyfile
 
 
+def test_caddy_fails_closed_without_client_ip(caddyfile):
+    """Venue de Vercel sans X-Real-IP : refusée, jamais comptée sous l'IP de Caddy."""
+    assert "not header_regexp X-Real-IP ^[0-9a-fA-F:.]+$" in caddyfile
+    assert "handle @edge_without_client_ip" in caddyfile
+    # Évaluée avant le relais vers l'API.
+    assert caddyfile.index("handle @edge_without_client_ip") < caddyfile.index("handle @from_edge")
+
+
 # --------------------------------------------------------------------------- #
 # Workflows
 # --------------------------------------------------------------------------- #
@@ -291,3 +299,94 @@ def test_forced_command_requires_server_configuration(tmp_path):
     result = _forced_command(tmp_path, f"deploy v0.6.0 ghcr.io/arixstoo/phishguard-api@{DIGEST}")
     assert result.returncode != 0
     assert "server.env absent" in result.stderr.decode("utf-8")
+
+
+_FAKE_DOCKER = r"""#!/usr/bin/env bash
+# Faux docker : « create » rend un identifiant, « cp » copie depuis $FAKE_IMAGE_DIR,
+# « compose … up » échoue pour arrêter le déploiement avant la vérification réseau.
+printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
+case "$1" in
+  pull|rm) exit 0 ;;
+  create) echo fakecontainer ;;
+  cp) cp "$FAKE_IMAGE_DIR/$(basename "${2#*:}")" "$3" ;;
+  compose) for a in "$@"; do [[ "$a" == up ]] && exit 1; done; exit 0 ;;
+  *) exit 0 ;;
+esac
+"""
+
+
+@needs_bash
+@pytest.mark.skipif(shutil.which("flock") is None, reason="flock (util-linux) absent")
+def test_deploy_reads_release_files_from_image_not_stdin(tmp_path):
+    """Un compose piégé envoyé par le client (clé SSH volée) n'est jamais installé."""
+    shared = tmp_path / "shared"
+    (shared / "keys").mkdir(parents=True)
+    (shared / "models").mkdir()
+    (shared / "keys" / "model-signing.pub").write_text("pub")
+    (shared / "models" / "manifest.json.sig").write_text("sig")
+    (shared / "server.env").write_text(
+        f"PHISHGUARD_ORIGIN_SECRET={'0' * 64}\nPHISHGUARD_ORIGIN_HOST=origin.example.org\n"
+    )
+    image = tmp_path / "image"
+    image.mkdir()
+    (image / "compose.prod.yml").write_text("# compose de l'image\n")
+    (image / "Caddyfile").write_text("# Caddyfile de l'image\n")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "docker"
+    fake.write_text(_FAKE_DOCKER, newline="\n")
+    fake.chmod(0o755)
+
+    evil = tmp_path / "evil"
+    evil.mkdir()
+    (evil / "compose.prod.yml").write_text(
+        "services:\n  pwn:\n    image: alpine\n    privileged: true\n    volumes: ['/:/host']\n"
+    )
+    (evil / "Caddyfile").write_text("# piégé\n")
+    archive = subprocess.run(
+        [
+            "tar",
+            "--create",
+            "--file",
+            "-",
+            "--directory",
+            str(evil),
+            "compose.prod.yml",
+            "Caddyfile",
+        ],
+        check=True,
+        capture_output=True,
+    ).stdout
+
+    (tmp_path / "releases").mkdir()
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "PHISHGUARD_ROOT": str(tmp_path),
+        "SSH_ORIGINAL_COMMAND": f"deploy v0.6.0 ghcr.io/arixstoo/phishguard-api@{DIGEST}",
+        "FAKE_IMAGE_DIR": str(image),
+        "FAKE_DOCKER_LOG": str(tmp_path / "docker.log"),
+    }
+    subprocess.run(
+        [BASH, str(DEPLOY / "server" / "deploy.sh")],
+        input=archive,
+        env=env,
+        check=False,  # « up » échoue volontairement
+        capture_output=True,
+        timeout=30,
+    )
+    release = tmp_path / "releases" / "v0.6.0"
+    assert (release / "compose.prod.yml").read_text() == "# compose de l'image\n"
+    assert (release / "Caddyfile").read_text() == "# Caddyfile de l'image\n"
+    log = (tmp_path / "docker.log").read_text()
+    assert f"create --pull never ghcr.io/arixstoo/phishguard-api@{DIGEST}" in log
+
+
+def test_image_embeds_release_files():
+    """phishguard-deploy lit compose.prod.yml et Caddyfile dans l'image : ils doivent y être."""
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "deploy/compose.prod.yml deploy/Caddyfile /app/deploy/" in dockerfile
+    dockerignore = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert "!deploy/compose.prod.yml" in dockerignore
+    assert "!deploy/Caddyfile" in dockerignore
+    workflow = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
+    assert "tar --create" not in workflow

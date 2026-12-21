@@ -11,8 +11,9 @@
  *
  * Ce qui est cru : **rien sans la signature** (`core/signed-model.ts`). Le modèle reçu est
  * gardé dans `storage.local` avec son manifeste et sa signature, et **revérifié en entier à
- * chaque chargement** : `storage.local` est modifiable par le script de contenu Gmail, donc
- * par une page Gmail compromise (docs/extension-privacy.md, section 6). Un modèle stocké
+ * chaque chargement** : `storage.local` est fermé au script de contenu Gmail
+ * (`restrictStorageToExtension`), sauf au tout premier instant du navigateur et sous
+ * Firefox (docs/extension-design.md, risques résiduels). Un modèle stocké
  * qui ne passe plus la vérification est effacé ; l'extension revient au modèle du paquet.
  */
 

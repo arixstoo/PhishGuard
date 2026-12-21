@@ -3,9 +3,9 @@
  * `storage.sync`.
  *
  * Par défaut, **rien ne sort de l'appareil** : analyse en ligne et signalements désactivés,
- * aucun serveur. Ce qui est relu est validé champ par champ : `storage.local` est aussi
- * lisible et modifiable par les scripts de contenu, donc par une page Gmail compromise.
- * Une valeur invalide revient à son défaut, c'est-à-dire au plus prudent.
+ * aucun serveur. Ce qui est relu est validé champ par champ : `storage.local` est fermé
+ * aux scripts de contenu (`restrictStorageToExtension`), mais pas au tout premier instant
+ * du navigateur ni sous Firefox. Une valeur invalide revient à son défaut, le plus prudent.
  */
 
 import { isLanguage, type LanguageSetting } from "./i18n";

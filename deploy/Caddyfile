@@ -61,6 +61,21 @@ http://{$PHISHGUARD_ORIGIN_HOST} {
 	# Égalité exacte de l'en-tête (le secret, hexadécimal, ne contient pas de joker « * »).
 	@from_edge header X-PhishGuard-Origin-Auth {$PHISHGUARD_ORIGIN_SECRET}
 
+	# Échec fermé : venue de Vercel mais sans adresse de visiteur (X-Real-IP absent, vide
+	# ou qui n'est pas une adresse IP). Relayée, elle compterait sous l'IP de Caddy, la
+	# même pour tous : 30 requêtes par minute suffiraient à bloquer l'API pour chacun.
+	@edge_without_client_ip {
+		header X-PhishGuard-Origin-Auth {$PHISHGUARD_ORIGIN_SECRET}
+		not header_regexp X-Real-IP ^[0-9a-fA-F:.]+$
+	}
+
+	handle @edge_without_client_ip {
+		header Cache-Control no-store
+		respond "client address missing" 502 {
+			close
+		}
+	}
+
 	handle @from_edge {
 		# Le secret ne va jamais jusqu'à l'API ni dans ses journaux.
 		request_header -X-PhishGuard-Origin-Auth

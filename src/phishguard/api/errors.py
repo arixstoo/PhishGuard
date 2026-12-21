@@ -208,6 +208,7 @@ def install_error_handlers(app: FastAPI) -> None:
 _ERROR_DESCRIPTIONS: dict[int, str] = {
     400: "Entrée bien formée mais inanalysable",
     401: "Clé d'API inconnue ou révoquée",
+    403: "Envoi depuis un autre site refusé",
     413: "Corps de requête ou fichier trop gros",
     415: "Type de contenu refusé",
     422: "Entrée invalide (taille, format, caractère de contrôle)",

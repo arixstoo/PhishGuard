@@ -7,7 +7,7 @@
 # dans SSH_ORIGINAL_COMMAND et n'est jamais évaluée par un shell : elle est découpée,
 # puis chaque mot est validé par une expression régulière stricte.
 #
-#   deploy <version> <image@sha256:…>   archive tar (compose.prod.yml, Caddyfile) sur stdin
+#   deploy <version> <image@sha256:…>   compose.prod.yml et Caddyfile lus DANS l'image
 #   rollback [<version>]                version précédente, ou celle indiquée
 #   reload                              relit server.env (rotation du secret), même version
 #   status                              version courante et versions disponibles
@@ -21,6 +21,13 @@
 #   /opt/phishguard/current -> releases/<v>
 #
 # Un déploiement dont la vérification échoue revient seul à la version précédente.
+#
+# **Rien de ce qu'envoie le client n'est exécuté ni configuré.** L'utilisateur « deploy »
+# est dans le groupe docker, donc équivalent root : un compose.prod.yml reçu sur stdin
+# suffirait à lancer un conteneur privilégié qui monte « / ». Les fichiers de la version
+# sont donc extraits de l'image elle-même (/app/deploy, voir le Dockerfile), désignée par
+# empreinte et venue du seul dépôt accepté : une clé volée ne peut déployer qu'une image
+# publiée par le workflow de ce dépôt, avec la configuration construite avec elle.
 set -Eeuo pipefail
 umask 027
 
@@ -37,7 +44,8 @@ readonly DIGEST_RE='^sha256:[0-9a-f]{64}$'
 readonly SECRET_RE='^[0-9a-f]{64}$'
 readonly HOST_RE='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
 readonly RELEASE_FILES=(compose.prod.yml Caddyfile)
-readonly MAX_ARCHIVE_BYTES=$((1024 * 1024))
+# Dossier de l'image qui contient RELEASE_FILES (Dockerfile, étape « runtime »).
+readonly IMAGE_DEPLOY_DIR=/app/deploy
 
 log() { printf '%s phishguard-deploy: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
 die() { log "ERREUR : $*"; exit 1; }
@@ -100,7 +108,8 @@ verify() { # verify <dossier de version>
   for attempt in 1 2 3 4 5 6; do
     # Le secret passe par un fichier de configuration de curl lu sur stdin : jamais dans
     # la liste des processus (ps).
-    if printf 'header = "X-PhishGuard-Origin-Auth: %s"\n' "$secret" | curl --config - \
+    # X-Real-IP : sans lui, Caddy refuse (échec fermé, deploy/Caddyfile), comme Vercel l'envoie.
+    if printf 'header = "X-PhishGuard-Origin-Auth: %s"\nheader = "X-Real-IP: 127.0.0.1"\n' "$secret" | curl --config - \
       --silent --show-error --fail --max-time 5 --resolve "$host:443:127.0.0.1" \
       "https://$host/v1/health" | grep -q '"status":"ok"'; then
       # Sans le secret, l'origine doit refuser.
@@ -155,16 +164,20 @@ cmd_deploy() { # cmd_deploy <version> <image@digest>
   staging="$(mktemp -d "$RELEASES/.staging.XXXXXX")"
   trap 'rm -rf -- "$staging"' EXIT
 
-  # Archive bornée en taille ; seuls les membres attendus sont extraits, sans propriétaire
-  # ni droits d'origine (tar refuse déjà les chemins absolus et « .. »).
-  head -c "$MAX_ARCHIVE_BYTES" > "$staging/release.tar"
-  tar --extract --file "$staging/release.tar" --directory "$staging" \
-    --no-same-owner --no-same-permissions --no-overwrite-dir -- "${RELEASE_FILES[@]}" \
-    || die "archive invalide (attendu : ${RELEASE_FILES[*]})"
-  rm -f -- "$staging/release.tar"
-  local file
+  # Configuration de la version : copiée depuis l'image (jamais depuis le client). Un
+  # conteneur créé mais jamais démarré : aucun code de l'image ne s'exécute ici.
+  local image="$repository@$digest" container file
+  docker pull --quiet "$image" >/dev/null || die "image introuvable : $image"
+  container="$(docker create --pull never "$image")" || die "conteneur de lecture impossible"
   for file in "${RELEASE_FILES[@]}"; do
-    [[ -f "$staging/$file" && ! -L "$staging/$file" ]] || die "$file absent de l'archive"
+    if ! docker cp "$container:$IMAGE_DEPLOY_DIR/$file" "$staging/$file" >/dev/null; then
+      docker rm --force "$container" >/dev/null 2>&1 || true
+      die "$file absent de l'image ($IMAGE_DEPLOY_DIR)"
+    fi
+  done
+  docker rm --force "$container" >/dev/null 2>&1 || true
+  for file in "${RELEASE_FILES[@]}"; do
+    [[ -f "$staging/$file" && ! -L "$staging/$file" ]] || die "$file : fichier ordinaire attendu"
   done
   printf 'PHISHGUARD_RELEASE=%s\nPHISHGUARD_IMAGE=%s@%s\n' "$version" "$repository" "$digest" \
     > "$staging/release.env"

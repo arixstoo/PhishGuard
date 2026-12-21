@@ -140,6 +140,32 @@ def test_quarantine_cap_is_atomic(tmp_path):
     assert database.count_feedback() == 3
 
 
+def test_anonymous_flood_leaves_room_for_authenticated_reporters(tmp_path):
+    """Une rafale anonyme (nombreuses IP) ne remplit que sa part de la quarantaine."""
+    database = Database(tmp_path / "db.sqlite3")
+
+    def report(i: int, tier: str):
+        database.quarantine_feedback(
+            domain=f"x{i}.example",
+            verdict="phishing",
+            judgement="false_positive",
+            key_id="abcdef012345" if tier == "authenticated" else None,
+            client_tier=tier,
+            max_pending=5,
+            max_pending_anonymous=3,
+        )
+
+    for i in range(3):
+        report(i, "anonymous")
+    with pytest.raises(QuarantineFullError):
+        report(99, "anonymous")
+    report(10, "authenticated")  # la part des clés reste ouverte
+    report(11, "authenticated")
+    with pytest.raises(QuarantineFullError):
+        report(12, "authenticated")  # plafond total
+    assert database.count_feedback() == 5
+
+
 # --------------------------------------------------------------------------- #
 # Vie privée : ni IP ni clé, un pseudonyme du jour
 # --------------------------------------------------------------------------- #

@@ -40,6 +40,21 @@ code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
   -H 'X-PhishGuard-Origin-Auth: 0000' -H 'X-Forwarded-For: 203.0.113.7' "$BASE/v1/health")"
 [ "$code" = 200 ] || fail "en-têtes forgés : HTTP $code"
 
+# 3 bis. L'adresse comptée est celle que Vercel a vue, pas celle que le visiteur annonce :
+#    trois requêtes, dont deux avec une IP forgée, consomment le **même** compteur. Si
+#    Vercel relayait X-Real-IP tel quel, chaque IP forgée ouvrirait un compteur neuf.
+remaining() { # remaining <en-têtes curl supplémentaires…>
+  curl -sS -o /dev/null -D "$TMP/rl" --max-time 10 "$@" "$BASE/v1/model"
+  [ "$(status "$TMP/rl")" = 200 ] || fail "GET /v1/model : HTTP $(status "$TMP/rl")"
+  header "$TMP/rl" x-ratelimit-remaining
+}
+r1="$(remaining)"
+r2="$(remaining -H 'X-Real-IP: 198.51.100.23')"
+r3="$(remaining -H 'X-Forwarded-For: 198.51.100.24' -H 'X-Real-IP: 198.51.100.24')"
+case "$r1$r2$r3" in *[!0-9]*|'') fail "X-RateLimit-Remaining absent ou illisible ($r1/$r2/$r3)" ;; esac
+[ "$r2" -lt "$r1" ] && [ "$r3" -lt "$r2" ] \
+  || fail "IP forgée par le visiteur prise en compte (restant : $r1, $r2, $r3)"
+
 # 4. Documentation fermée en production.
 code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$BASE/docs")"
 [ "$code" = 404 ] || fail "/docs ouvert (HTTP $code)"
@@ -57,4 +72,4 @@ done
 curl -sS --max-time 10 -o "$TMP/b" "$BASE/v1/model"
 grep -q '"key_id"' "$TMP/b" || fail "GET /v1/model : modèles non signés"
 
-echo "public : santé, en-têtes, en-têtes forgés, documentation fermée, analyse et signature vérifiés ($BASE)"
+echo "public : santé, en-têtes, en-têtes et IP forgés, documentation fermée, analyse et signature vérifiés ($BASE)"

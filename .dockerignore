@@ -11,5 +11,8 @@
 !README.md
 !LICENSE
 !src/
+# Configuration de production, embarquée dans l'image et lue par phishguard-deploy.
+!deploy/compose.prod.yml
+!deploy/Caddyfile
 src/**/__pycache__
 src/*.egg-info

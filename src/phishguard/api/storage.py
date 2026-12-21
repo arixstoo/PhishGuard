@@ -257,6 +257,7 @@ class Database:
         reporter: str | None = None,
         client_tier: ClientTier | None = None,
         max_pending: int | None = None,
+        max_pending_anonymous: int | None = None,
         dedup_seconds: int = 0,
     ) -> datetime:
         """Range un retour en quarantaine ; renvoie l'heure de réception (serveur).
@@ -266,7 +267,10 @@ class Database:
         - ``dedup_seconds`` : un même rapporteur qui signale le même domaine avec le même
           jugement dans ce délai n'ajoute rien. La réponse est la même : rien à apprendre ;
         - ``max_pending`` : au-delà de ce nombre de retours en attente de relecture,
-          :class:`QuarantineFullError`. La quarantaine ne grossit pas sans limite.
+          :class:`QuarantineFullError`. La quarantaine ne grossit pas sans limite ;
+        - ``max_pending_anonymous`` : plafond propre aux retours anonymes, plus bas. Une
+          rafale anonyme venue de nombreuses adresses ne remplit pas la quarantaine
+          entière : les clients authentifiés (clés révocables) gardent leur part.
 
         Lecture et écriture dans la même transaction (``BEGIN IMMEDIATE``) : deux requêtes
         simultanées ne peuvent pas dépasser le plafond ni contourner la déduplication.
@@ -288,6 +292,13 @@ class Database:
                 ).fetchone()[0]
                 if pending >= max_pending:
                     raise QuarantineFullError(f"{pending} retours en attente de relecture")
+            if max_pending_anonymous is not None and client_tier != "authenticated":
+                anonymous = db.execute(
+                    "SELECT COUNT(*) FROM feedback_quarantine WHERE decision IS NULL "
+                    "AND (client_tier IS NULL OR client_tier != 'authenticated')"
+                ).fetchone()[0]
+                if anonymous >= max_pending_anonymous:
+                    raise QuarantineFullError(f"{anonymous} retours anonymes en attente")
             db.execute(
                 "INSERT INTO feedback_quarantine (domain, verdict, judgement, received_at, "
                 "key_id, reporter, client_tier) VALUES (?, ?, ?, ?, ?, ?, ?)",

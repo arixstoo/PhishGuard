@@ -258,3 +258,45 @@ def test_feedback_does_not_change_the_served_verdict(client):
         )
     again = contract(client.post("/v1/analyze/url", json={"url": PHISHING_URL}))
     assert (again.verdict, again.score) == (first.verdict, first.score)
+
+
+# --------------------------------------------------------------------------- #
+# Formulaire inter-sites (audit de sécurité, 2026-11-27)
+# --------------------------------------------------------------------------- #
+
+
+def _email_files():
+    path = next(EMAILS.glob("*.eml"))
+    return {"file": (path.name, path.read_bytes(), "message/rfc822")}
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+def test_email_upload_from_another_site_is_refused(client, site):
+    """multipart/form-data échappe au préflight CORS : un autre site ne peut pas l'envoyer."""
+    response = client.post(
+        "/v1/analyze/email",
+        files=_email_files(),
+        headers={"Sec-Fetch-Site": site, "Origin": "https://evil.example"},
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "cross_site_forbidden"
+
+
+@pytest.mark.parametrize(
+    "headers", [{}, {"Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"}]
+)
+def test_email_upload_from_same_origin_or_outside_a_browser_passes(client, headers):
+    response = client.post("/v1/analyze/email", files=_email_files(), headers=headers)
+    assert response.status_code == 200
+
+
+def test_email_upload_from_an_allowed_cors_origin_passes(api_models_dir, tmp_path):
+    origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
+    settings = settings_for(api_models_dir, tmp_path, cors_allowed_origins=(origin,))
+    with api_client(settings) as allowed:
+        response = allowed.post(
+            "/v1/analyze/email",
+            files=_email_files(),
+            headers={"Sec-Fetch-Site": "cross-site", "Origin": origin},
+        )
+    assert response.status_code == 200

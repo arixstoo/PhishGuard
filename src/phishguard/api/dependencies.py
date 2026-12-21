@@ -47,3 +47,26 @@ async def require_json(request: Request) -> None:
     media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if media_type != "application/json":
         raise ApiError(415, "unsupported_media_type", "Corps JSON attendu (application/json).")
+
+
+CROSS_SITE_FETCH = frozenset({"cross-site", "same-site"})
+
+
+async def reject_cross_site_form(request: Request) -> None:
+    """Refuse (403) un envoi de formulaire déclenché par un autre site.
+
+    ``POST /v1/analyze/email`` est en ``multipart/form-data`` : pour un navigateur, c'est
+    une « simple request », envoyée **sans pré-vérification CORS**. N'importe quel site
+    pourrait donc faire analyser des emails depuis le navigateur de son visiteur, au
+    palier anonyme et sous l'IP de celui-ci (épuisement de son quota). Le navigateur
+    déclare l'origine de la requête (``Sec-Fetch-Site``) : venue d'un autre site, elle
+    n'est acceptée que d'une origine CORS explicitement autorisée. Un client hors
+    navigateur (curl, bot) n'envoie pas cet en-tête et n'est pas concerné.
+    """
+    site = request.headers.get("sec-fetch-site", "").strip().lower()
+    if site not in CROSS_SITE_FETCH:
+        return
+    origin = request.headers.get("origin", "")
+    if origin and origin in app_state(request).settings.cors_allowed_origins:
+        return
+    raise ApiError(403, "cross_site_forbidden", "Envoi depuis un autre site refusé.")
