@@ -67,3 +67,33 @@ jobs:
 
       - name: Fuzzing hypothesis (profil fuzz)
         run: pytest -m fuzz --hypothesis-profile=fuzz --hypothesis-show-statistics -q
+
+  actionlint:
+    # Vérifie la syntaxe et les expressions de tous les workflows ; un workflow
+    # cassé ne se découvre sinon qu'à son prochain déclenchement.
+    name: Vérification des workflows (actionlint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Même règle que le binaire gitleaks de security.yml : version épinglée et
+      # empreinte SHA-256 vérifiée avant exécution (voir docs/ci-security.md).
+      - name: Installation d'actionlint (version épinglée, empreinte vérifiée)
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          curl -fsSL -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum --check --strict
+          tar -xzf actionlint.tar.gz actionlint
+          rm actionlint.tar.gz
+
+      - name: Vérification des workflows
+        run: ./actionlint -color

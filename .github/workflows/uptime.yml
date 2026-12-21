@@ -35,7 +35,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             if curl -fsS --proto '=https' --max-time 10 "$URL" | grep -q '"status":"ok"'; then
-              echo "API en service"
+              echo "API en service (essai $attempt/3)"
               exit 0
             fi
             sleep 20
