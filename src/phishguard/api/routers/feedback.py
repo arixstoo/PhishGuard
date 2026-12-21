@@ -16,7 +16,8 @@ Défenses, de l'extérieur vers l'intérieur :
 3. déduplication : un même rapporteur qui répète le même signalement n'ajoute rien, et
    reçoit la même réponse (rien à apprendre de l'état de la base) ;
 4. plafond de la quarantaine (``feedback_max_pending``) : au-delà, 503, le disque ne se
-   remplit pas ;
+   remplit pas ; les anonymes n'en ont qu'une part (``feedback_max_pending_anonymous``),
+   pour qu'une rafale venue de nombreuses adresses ne bloque pas les clés authentifiées ;
 5. rapporteur désigné par un pseudonyme quotidien, jamais par son IP
    (:mod:`phishguard.api.pseudonym`), pour repérer un lot venu d'une seule source.
 """
@@ -70,6 +71,9 @@ async def feedback(
             reporter=state.pseudonyms(client),
             client_tier="authenticated" if client.kind == "authenticated" else "anonymous",
             max_pending=settings.feedback_max_pending,
+            max_pending_anonymous=min(
+                settings.feedback_max_pending_anonymous, settings.feedback_max_pending
+            ),
             dedup_seconds=settings.feedback_dedup_seconds,
         )
     except QuarantineFullError:

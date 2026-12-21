@@ -457,13 +457,16 @@ phrase qui dit **quelles données partent où**, reliée au champ par `aria-desc
 
 ### Risques résiduels
 
-- **`storage.local` est accessible aux scripts de contenu.** Chrome ne permet de
-  restreindre que `storage.session`. Une page Gmail dont le moteur de rendu serait
-  compromis pourrait lire la clé d'API (stockée sans chiffrement, ce que dit la page
-  d'options) et ajouter un domaine à la liste blanche. Elle ne pourrait toujours ni
-  envoyer de requête (permission d'hôte), ni innocenter un hôte aux alphabets mélangés.
-  Les valeurs relues sont validées (`parseSettings`) : une valeur invalide revient à son
-  défaut, toujours le plus prudent.
+- **`storage.local` fermé aux scripts de contenu** (audit du 2026-11-27). Par défaut,
+  Chrome l'ouvre aussi au script Gmail : une page Gmail dont le moteur de rendu serait
+  compromis aurait pu lire la clé d'API et ajouter un domaine à la liste blanche. Le
+  service worker appelle donc `chrome.storage.local.setAccessLevel({accessLevel:
+  "TRUSTED_CONTEXTS"})` à chaque réveil (`restrictStorageToExtension`, `storage.ts`) ; le
+  script Gmail n'utilise jamais `chrome.storage` (`test/storage-access.test.ts`). Reste
+  une fenêtre : avant le premier réveil du service worker après le démarrage du
+  navigateur, le réglage n'est pas encore appliqué. Les valeurs relues restent donc
+  validées (`parseSettings`) : une valeur invalide revient à son défaut, toujours le plus
+  prudent. Sous Firefox, sans cette API, le comportement d'avant s'applique.
 - **La clé d'API** ne protège qu'un quota sur le serveur choisi par l'utilisateur, d'où
   le conseil de ne pas réutiliser une clé partagée.
 

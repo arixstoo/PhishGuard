@@ -15,6 +15,32 @@
 import type { LocalScore } from "./core/analyze";
 import { parseUrl } from "./core/features";
 
+// --------------------------------------------------------------------------- //
+// Accès au stockage : pages de l'extension et service worker seulement
+// --------------------------------------------------------------------------- //
+
+/**
+ * Ferme `storage.local` aux scripts de contenu. Par défaut, Chrome l'ouvre aussi au script
+ * Gmail, qui tourne dans le processus de rendu de Gmail : une compromission de ce processus
+ * lirait la clé d'API et pourrait ajouter un domaine à la liste blanche. Le script Gmail
+ * n'utilise jamais `chrome.storage` (il passe par des messages vérifiés) : rien à perdre.
+ *
+ * Le réglage n'est pas conservé par Chrome : il est rappelé à chaque démarrage du service
+ * worker. Sans l'API (Firefox, anciens Chrome), rien n'échoue : les valeurs relues restent
+ * validées champ par champ (`parseSettings`, `loadStoredModel`).
+ */
+export async function restrictStorageToExtension(): Promise<boolean> {
+  const local: chrome.storage.StorageArea = chrome.storage.local;
+  // Absente sous Firefox et avant Chrome 102, malgré les types de @types/chrome.
+  if (typeof (local as Partial<chrome.storage.StorageArea>).setAccessLevel !== "function") return false;
+  try {
+    await local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const ALLOWLIST_KEY = "allowlist";
 const CACHE_KEY = "analysisCache";
 /** Analyses gardées en cache (les plus récentes). */

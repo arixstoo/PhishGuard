@@ -44,6 +44,7 @@ import {
   isAllowlisted,
   putCached,
   removeFromAllowlist,
+  restrictStorageToExtension,
 } from "./storage";
 import {
   checkForModelUpdate,
@@ -65,6 +66,10 @@ declare const __MODEL_PUBLIC_KEY__: string;
 const CONTEXT_MENU_ID = "phishguard-analyze-link";
 const MEMORY_CACHE_SIZE = 50;
 const GMAIL_ORIGIN = "https://mail.google.com";
+
+// Dès le réveil du service worker : réglages, clé d'API et liste blanche hors de portée
+// du script de contenu Gmail (voir storage.ts).
+void restrictStorageToExtension();
 
 class ModelUnavailableError extends Error {
   override name = "ModelUnavailableError";

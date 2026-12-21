@@ -67,10 +67,15 @@ RUN apt-get update \
     && groupadd --system --gid 10001 phishguard \
     && useradd --system --uid 10001 --gid phishguard --no-create-home \
         --home-dir /nonexistent --shell /usr/sbin/nologin phishguard \
-    && install --directory --owner=root --group=root --mode=0755 /app /app/models \
+    && install --directory --owner=root --group=root --mode=0755 /app /app/models /app/deploy \
     && install --directory --owner=phishguard --group=phishguard --mode=0700 /data
 
 COPY --from=build /opt/venv /opt/venv
+
+# Configuration de production de cette version (étape 6.3) : phishguard-deploy la lit ici,
+# dans l'image désignée par empreinte, et jamais dans ce que lui envoie le client SSH.
+# Lecture seule pour tous, propriété de root : l'API ne peut pas la modifier.
+COPY --chown=root:root --chmod=0644 deploy/compose.prod.yml deploy/Caddyfile /app/deploy/
 
 # Production par défaut : documentation fermée, HSTS, journal JSON. Chemins de l'image :
 # modèles en lecture seule, base SQLite dans le volume /data.

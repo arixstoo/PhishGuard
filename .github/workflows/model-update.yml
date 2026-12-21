@@ -153,9 +153,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Tout le canal : verify_manifest vérifie chaque artefact du manifeste signé,
+          # pas seulement url_v2.joblib (sinon « fichier ordinaire attendu »).
           mkdir -p build/current
-          gh release download models-stable --repo "$GITHUB_REPOSITORY" --dir build/current \
-            --pattern manifest.json --pattern manifest.json.sig --pattern url_v2.joblib
+          gh release download models-stable --repo "$GITHUB_REPOSITORY" --dir build/current
 
       - name: Garde-fou de non-régression
         id: gate

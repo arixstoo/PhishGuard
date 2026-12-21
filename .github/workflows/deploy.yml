@@ -237,11 +237,11 @@ jobs:
           PORT: ${{ secrets.DEPLOY_SSH_PORT || '22' }}
           VERSION: ${{ github.ref_name }}
           DIGEST: ${{ needs.publish.outputs.digest }}
+        # Rien sur stdin : le serveur lit compose.prod.yml et Caddyfile dans l'image.
         run: |
-          tar --create --file - --directory deploy compose.prod.yml Caddyfile \
-            | ssh -i ~/.ssh/deploy_key -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 \
-                "deploy@$HOST" "deploy $VERSION $IMAGE@$DIGEST"
+          ssh -i ~/.ssh/deploy_key -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 \
+            "deploy@$HOST" "deploy $VERSION $IMAGE@$DIGEST" < /dev/null
 
       - name: Nettoyage de la clé
         if: always()

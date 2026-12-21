@@ -171,6 +171,10 @@ class ApiSettings(BaseSettings):
     # Au-delà de ce nombre de retours en attente de relecture, les nouveaux sont refusés
     # (503) : la quarantaine ne peut pas remplir le disque.
     feedback_max_pending: int = Field(default=10_000, ge=1, le=1_000_000)
+    # Part de cette quarantaine ouverte aux retours anonymes : au-delà, seuls les clients
+    # authentifiés peuvent encore signaler (une rafale anonyme ne bloque pas tout).
+    # Jamais au-delà de feedback_max_pending (le plus bas des deux s'applique).
+    feedback_max_pending_anonymous: int = Field(default=8_000, ge=1, le=1_000_000)
     # Un même rapporteur qui signale le même domaine avec le même jugement dans ce délai
     # n'ajoute pas de ligne (0 : aucune déduplication).
     feedback_dedup_seconds: int = Field(default=86_400, ge=0, le=30 * 86_400)

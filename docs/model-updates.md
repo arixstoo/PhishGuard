@@ -107,8 +107,8 @@ Vérification (`extension/src/core/signed-model.ts`), dans l'ordre de
 6. contenu revérifié nœud par nœud par `loadUrlModel`.
 
 Le modèle accepté est gardé dans `storage.local` **avec** son manifeste et sa signature,
-et revérifié en entier à chaque chargement : `storage.local` est modifiable par le script
-de contenu Gmail. En cas d'échec, il est effacé et l'extension revient au modèle de son
+et revérifié en entier à chaque chargement : `storage.local` est fermé au script de
+contenu Gmail, mais pas encore au tout premier instant du navigateur, ni sous Firefox. En cas d'échec, il est effacé et l'extension revient au modèle de son
 paquet. Désactiver l'option efface le modèle reçu et rend la permission.
 
 **Critère de l'étape : un modèle falsifié (un octet modifié) est rejeté.** Vérifié par

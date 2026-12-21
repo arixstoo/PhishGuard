@@ -13,7 +13,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 
-from phishguard.api.dependencies import AppState, analysis_service, app_state, require_json
+from phishguard.api.dependencies import (
+    AppState,
+    analysis_service,
+    app_state,
+    reject_cross_site_form,
+    require_json,
+)
 from phishguard.api.errors import JSON_ERROR_RESPONSES, ApiError, error_responses
 from phishguard.api.logs import annotate_analysis
 from phishguard.api.schemas import TextRequest, UrlRequest
@@ -93,7 +99,11 @@ async def analyze_text(
 @router.post(
     "/email",
     response_model=AnalysisResponse,
-    responses=JSON_ERROR_RESPONSES,  # mêmes cas : fichier trop gros, d'un autre type, vide
+    dependencies=[Depends(reject_cross_site_form)],  # multipart : pas de préflight CORS
+    responses={
+        **error_responses(403),
+        **JSON_ERROR_RESPONSES,
+    },  # mêmes cas : fichier trop gros, d'un autre type, vide
     summary="Analyser un email (fichier .eml)",
 )
 async def analyze_email(
