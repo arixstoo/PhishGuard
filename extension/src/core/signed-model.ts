@@ -156,7 +156,11 @@ export function parseRelease(release: unknown): [number, number, number, number]
     number,
     number,
   ];
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (month < 1 || month > 12 || day < 1) return null;
+  // Jour impossible dans le mois (2026.02.31, 2027.02.29) : refusé, bissextiles comprises.
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!;
+  if (day > daysInMonth) return null;
   return [year, month, day, rank];
 }
 
