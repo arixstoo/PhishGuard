@@ -192,7 +192,7 @@ data/, models/    generated locally, never committed
 
 ## Learn more
 
-- [Phishing 101](docs/phishing-101.md): how phishing works and how to spot it (French)
+- [Phishing 101](docs/phishing-101.en.md): how phishing works and how to spot it ([French](docs/phishing-101.md), [English](docs/phishing-101.en.md))
 - [Data bias audit](docs/data-bias.md): shortcuts found in the URL dataset and how they are handled (French)
 - [Train / validation / test split](docs/split.md): temporal and grouped by registered domain, with no domain leakage (French)
 - [URL features](docs/url-features.md): 26 offline lexical features (typosquatting, homographs, TLD, shorteners) and what each one adds (French)
